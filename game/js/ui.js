@@ -1,0 +1,132 @@
+/* Torchhold — screen furniture.
+ * Owns the title screen, pause screen, hotbar and the debug readout, so the
+ * game loop only has to say "playing / paused / title" and pass a status line.
+ */
+(function (global) {
+  "use strict";
+
+  const TH = (global.Torchhold = global.Torchhold || {});
+
+  function capitalize(text) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  class UI {
+    constructor(options) {
+      const opts = options || {};
+      this.atlas = opts.atlas || null;
+
+      this.titleScreen = document.getElementById("title-screen");
+      this.pauseScreen = document.getElementById("pause-screen");
+      this.hud = document.getElementById("hud");
+      this.hotbar = document.getElementById("hotbar");
+      this.statsEl = document.getElementById("debug-stats");
+      this.seedEl = document.getElementById("title-seed");
+      this.playButton = document.getElementById("play-button");
+      this.resumeButton = document.getElementById("resume-button");
+
+      this.slots = [];
+      this.selected = 0;
+      this.buildHotbar();
+      this.updateSelection();
+    }
+
+    /** One slot per placeable block, tinted with its atlas tile. */
+    buildHotbar() {
+      if (!this.hotbar) return;
+      this.hotbar.textContent = "";
+      this.slots = [];
+
+      TH.Blocks.PLACEABLE.forEach((id, index) => {
+        const def = TH.Blocks.get(id);
+        if (!def) return;
+
+        const slot = document.createElement("div");
+        slot.className = "hotbar-slot";
+        slot.dataset.block = String(id);
+        slot.setAttribute("aria-label", capitalize(def.name));
+        slot.title = capitalize(def.name) + " (" + (index + 1) + ")";
+
+        const swatch = document.createElement("span");
+        swatch.className = "hotbar-swatch";
+        swatch.style.background = def.swatch;
+        this.paintSwatch(swatch, def);
+        slot.appendChild(swatch);
+
+        const key = document.createElement("span");
+        key.className = "hotbar-key";
+        key.textContent = String(index + 1);
+        slot.appendChild(key);
+
+        this.hotbar.appendChild(slot);
+        this.slots.push(slot);
+      });
+    }
+
+    /** Show the real block top texture on the swatch when the atlas exists. */
+    paintSwatch(el, def) {
+      const atlas = this.atlas;
+      if (!atlas || !atlas.canvas) return;
+      const tile = def.tiles.top;
+      const tx = tile % atlas.grid;
+      const ty = Math.floor(tile / atlas.grid);
+      if (!this._atlasURL) this._atlasURL = atlas.canvas.toDataURL();
+      const size = 24 * atlas.grid;
+      el.style.backgroundImage = "url(" + this._atlasURL + ")";
+      el.style.backgroundSize = size + "px " + size + "px";
+      el.style.backgroundPosition = -tx * 24 + "px " + -ty * 24 + "px";
+      el.style.imageRendering = "pixelated";
+    }
+
+    select(index) {
+      const count = this.slots.length;
+      if (count === 0) return;
+      this.selected = ((index % count) + count) % count;
+      this.updateSelection();
+    }
+
+    updateSelection() {
+      this.slots.forEach((slot, i) => {
+        slot.classList.toggle("active", i === this.selected);
+      });
+    }
+
+    /** Block id currently highlighted in the hotbar. */
+    get selectedBlock() {
+      return TH.Blocks.PLACEABLE[this.selected];
+    }
+
+    setSeed(seed) {
+      if (!this.seedEl) return;
+      const hex = (seed >>> 0).toString(16).padStart(8, "0");
+      this.seedEl.textContent = "world seed 0x" + hex;
+    }
+
+    setStats(text) {
+      if (this.statsEl) this.statsEl.textContent = text;
+    }
+
+    showTitle() {
+      this.titleScreen.classList.remove("hidden");
+      this.pauseScreen.classList.add("hidden");
+      this.hud.classList.add("hidden");
+      this.hud.setAttribute("aria-hidden", "true");
+    }
+
+    showPause() {
+      this.titleScreen.classList.add("hidden");
+      this.pauseScreen.classList.remove("hidden");
+      this.hud.classList.add("hidden");
+      this.hud.setAttribute("aria-hidden", "true");
+    }
+
+    showPlaying() {
+      this.titleScreen.classList.add("hidden");
+      this.pauseScreen.classList.add("hidden");
+      this.hud.classList.remove("hidden");
+      this.hud.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  TH.UI = UI;
+})(window);

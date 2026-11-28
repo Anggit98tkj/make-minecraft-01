@@ -1,0 +1,406 @@
+/* Torchhold — chunked voxel world.
+ * Chunks stream in around the player from deterministic noise, build their
+ * meshes, and unload when far away. Nothing is fetched: the whole world is
+ * generated locally from the seed.
+ */
+(function (global) {
+  "use strict";
+
+  const TH = (global.Torchhold = global.Torchhold || {});
+  const SIZE = TH.Chunks.SIZE;
+  const HEIGHT = TH.Chunks.HEIGHT;
+  const WATER_LEVEL = 14;
+
+  const now = () => (global.performance ? performance.now() : Date.now());
+
+  class World {
+    constructor(scene, atlas, seed) {
+      this.scene = scene;
+      this.atlas = atlas;
+      this.seed = seed | 0;
+      this.chunks = new Map();
+      this.group = new THREE.Group();
+      this.group.name = "chunks";
+      scene.add(this.group);
+
+      this.renderDistance = 4; // in chunks
+      this.unloadDistance = 6;
+      this.generationBudget = 2;
+      this.remeshBudget = 3;
+      // Milliseconds per frame allowed for streaming, so a chunk build never
+      // swallows a whole frame.
+      this.frameBudgetMs = 6;
+      this.dirty = new Set();
+      this.lastPlayerChunk = null;
+      // One-entry cache: meshing hammers getBlock with neighbour lookups.
+      this._cacheKey = "";
+      this._cacheChunk = null;
+
+      this.materials = {
+        opaque: new THREE.MeshBasicMaterial({
+          map: atlas.texture,
+          vertexColors: true,
+          fog: true,
+        }),
+        water: new THREE.MeshBasicMaterial({
+          map: atlas.texture,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.76,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          fog: true,
+        }),
+      };
+    }
+
+    key(cx, cz) {
+      return cx + "," + cz;
+    }
+
+    /** Deterministic terrain surface height for a world column. */
+    heightAt(wx, wz) {
+      const N = TH.Noise;
+      const rolling = N.fbm2(wx * 0.012, wz * 0.012, this.seed, 4, 2.0, 0.5);
+      const detail = N.fbm2(wx * 0.055, wz * 0.055, this.seed + 977, 2, 2.0, 0.5);
+      const h = 5 + rolling * 24 + detail * 3.5;
+      return N.clamp(Math.floor(h), 3, HEIGHT - 12);
+    }
+
+    treeAt(wx, wz, groundHeight) {
+      if (groundHeight <= WATER_LEVEL + 1) return null;
+      const N = TH.Noise;
+      const roll = N.rand2(wx, wz, this.seed ^ 0x5bd1e995);
+      if (roll > 0.012) return null;
+      // Keep a little spacing between trunks.
+      if (N.rand2(wx + 1, wz, this.seed ^ 0x2545f491) < 0.5) return null;
+      const trunk = 4 + Math.floor(N.rand2(wx, wz, this.seed ^ 0x27d4eb2d) * 3);
+      return { trunk, top: groundHeight + trunk };
+    }
+
+    generateChunk(cx, cz) {
+      const chunk = new TH.Chunk(cx, cz);
+      const Blocks = TH.Blocks;
+      const ox = cx * SIZE;
+      const oz = cz * SIZE;
+      const N = TH.Noise;
+
+      for (let z = 0; z < SIZE; z++) {
+        for (let x = 0; x < SIZE; x++) {
+          const wx = ox + x;
+          const wz = oz + z;
+          const h = this.heightAt(wx, wz);
+          const beach = h <= WATER_LEVEL + 1;
+
+          for (let y = 0; y <= h; y++) {
+            let id;
+            if (y === 0) id = Blocks.DEFS[3].id; // stone floor
+            else if (y === h) id = beach ? 4 : 1; // sand shore or grass cap
+            else if (y >= h - 2) id = beach ? 4 : 2; // sand / dirt layer
+            else id = 3; // stone
+            chunk.set(x, y, z, id);
+          }
+
+          for (let y = h + 1; y <= WATER_LEVEL; y++) {
+            chunk.set(x, y, z, 7);
+          }
+        }
+      }
+
+      // Trees: scan a margin so canopies cross chunk borders seamlessly.
+      for (let z = -2; z < SIZE + 2; z++) {
+        for (let x = -2; x < SIZE + 2; x++) {
+          const wx = ox + x;
+          const wz = oz + z;
+          const h = this.heightAt(wx, wz);
+          const tree = this.treeAt(wx, wz, h);
+          if (!tree) continue;
+
+          const place = (lx, y, lz, id, overwrite) => {
+            if (lx < 0 || lx >= SIZE || lz < 0 || lz >= SIZE || y < 0 || y >= HEIGHT) return;
+            const current = chunk.get(lx, y, lz);
+            if (!overwrite && current !== 0) return;
+            chunk.set(lx, y, lz, id);
+          };
+
+          for (let t = 1; t <= tree.trunk; t++) {
+            place(x, h + t, z, 5, true);
+          }
+          // Leaf blob around the crown.
+          for (let dy = -2; dy <= 1; dy++) {
+            const radius = dy >= 1 ? 1 : dy === 0 ? 2 : 2;
+            for (let dz = -radius; dz <= radius; dz++) {
+              for (let dx = -radius; dx <= radius; dx++) {
+                if (Math.abs(dx) === radius && Math.abs(dz) === radius && N.rand2(wx + dx, wz + dz, this.seed + dy) < 0.55) {
+                  continue;
+                }
+                if (dx === 0 && dz === 0 && dy < 1) continue; // leave room for trunk
+                place(x + dx, tree.top + dy, z + dz, 6, false);
+              }
+            }
+          }
+          place(x, tree.top + 1, z, 6, false);
+        }
+      }
+
+      this.chunks.set(this.key(cx, cz), chunk);
+      this.invalidateCache();
+      this.buildChunkMesh(chunk);
+      this.markNeighborsDirty(cx, cz);
+      return chunk;
+    }
+
+    buildChunkMesh(chunk) {
+      const geoms = TH.Chunks.buildGeometry(chunk, this, this.atlas);
+
+      if (chunk.opaqueMesh) {
+        chunk.opaqueMesh.geometry.dispose();
+        this.group.remove(chunk.opaqueMesh);
+        chunk.opaqueMesh = null;
+      }
+      if (chunk.waterMesh) {
+        chunk.waterMesh.geometry.dispose();
+        this.group.remove(chunk.waterMesh);
+        chunk.waterMesh = null;
+      }
+
+      if (geoms.opaque) {
+        const mesh = new THREE.Mesh(geoms.opaque, this.materials.opaque);
+        mesh.name = "chunk:" + chunk.cx + "," + chunk.cz;
+        mesh.frustumCulled = true;
+        chunk.opaqueMesh = mesh;
+        this.group.add(mesh);
+      }
+      if (geoms.water) {
+        const mesh = new THREE.Mesh(geoms.water, this.materials.water);
+        mesh.name = "water:" + chunk.cx + "," + chunk.cz;
+        chunk.waterMesh = mesh;
+        this.group.add(mesh);
+      }
+      chunk.dirty = false;
+      this.dirty.delete(chunk);
+    }
+
+    markNeighborsDirty(cx, cz) {
+      const keys = [this.key(cx + 1, cz), this.key(cx - 1, cz), this.key(cx, cz + 1), this.key(cx, cz - 1)];
+      for (const k of keys) {
+        const c = this.chunks.get(k);
+        if (c) this.dirty.add(c);
+      }
+    }
+
+    getChunk(cx, cz) {
+      return this.chunks.get(this.key(cx, cz)) || null;
+    }
+
+    /** Drop the getBlock lookup cache (chunks added or removed). */
+    invalidateCache() {
+      this._cacheKey = "";
+      this._cacheChunk = null;
+    }
+
+    getBlock(wx, wy, wz) {
+      if (wy < 0) return 3; // solid bedrock below the world
+      if (wy >= HEIGHT) return 0;
+      const cx = Math.floor(wx / SIZE);
+      const cz = Math.floor(wz / SIZE);
+      const k = cx + "," + cz;
+      let chunk = this._cacheChunk;
+      if (this._cacheKey !== k) {
+        chunk = this.chunks.get(k) || null;
+        this._cacheKey = k;
+        this._cacheChunk = chunk;
+      }
+      if (!chunk) return 0;
+      return chunk.get(wx - cx * SIZE, wy, wz - cz * SIZE);
+    }
+
+    /** Set a block, mark the affected chunk(s) dirty and remesh them now. */
+    setBlock(wx, wy, wz, id) {
+      if (wy < 1 || wy >= HEIGHT) return false;
+      const cx = Math.floor(wx / SIZE);
+      const cz = Math.floor(wz / SIZE);
+      const chunk = this.getChunk(cx, cz);
+      if (!chunk) return false;
+      const lx = wx - cx * SIZE;
+      const lz = wz - cz * SIZE;
+      if (chunk.get(lx, wy, lz) === id) return false;
+      chunk.set(lx, wy, lz, id);
+
+      // The touched chunk plus any neighbour sharing the modified border.
+      const touched = [chunk];
+      if (lx === 0) touched.push(this.getChunk(cx - 1, cz));
+      if (lx === SIZE - 1) touched.push(this.getChunk(cx + 1, cz));
+      if (lz === 0) touched.push(this.getChunk(cx, cz - 1));
+      if (lz === SIZE - 1) touched.push(this.getChunk(cx, cz + 1));
+
+      for (const c of touched) {
+        if (c) this.buildChunkMesh(c);
+      }
+      return true;
+    }
+
+    isSolidAt(wx, wy, wz) {
+      return TH.Blocks.isSolid(this.getBlock(wx, wy, wz));
+    }
+
+    /** True when the world position is inside a water voxel. */
+    isWaterAt(x, y, z) {
+      return this.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)) === 7;
+    }
+
+    /** Find a safe standing spot near a column, above water. */
+    findSpawn(wx, wz) {
+      for (let r = 0; r < 40; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (r > 0 && Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+            const x = Math.floor(wx) + dx;
+            const z = Math.floor(wz) + dz;
+            const h = this.heightAt(x, z);
+            if (h > WATER_LEVEL + 1) {
+              return new THREE.Vector3(x + 0.5, h + 1.2, z + 0.5);
+            }
+          }
+        }
+      }
+      return new THREE.Vector3(0.5, WATER_LEVEL + 4, 0.5);
+    }
+
+    /** Load/generate the chunks around a position, then rebuild dirty meshes. */
+    update(playerPos) {
+      const pcx = Math.floor(playerPos.x / SIZE);
+      const pcz = Math.floor(playerPos.z / SIZE);
+
+      const wanted = this.wantedChunks(pcx, pcz);
+      const startTime = now();
+      let budget = this.generationBudget;
+
+      for (const [cx, cz] of wanted) {
+        if (budget <= 0) break;
+        if (this.chunks.has(this.key(cx, cz))) continue;
+        this.generateChunk(cx, cz);
+        budget--;
+        if (now() - startTime > this.frameBudgetMs) break;
+      }
+
+      let remeshes = this.remeshBudget;
+      for (const chunk of Array.from(this.dirty)) {
+        if (!chunk) {
+          this.dirty.delete(chunk);
+          continue;
+        }
+        if (remeshes <= 0 || now() - startTime > this.frameBudgetMs * 2) break;
+        if (!this.chunks.has(this.key(chunk.cx, chunk.cz))) {
+          this.dirty.delete(chunk);
+          continue;
+        }
+        this.buildChunkMesh(chunk);
+        remeshes--;
+      }
+
+      // Unload distant chunks.
+      for (const [k, chunk] of this.chunks) {
+        const d = Math.max(Math.abs(chunk.cx - pcx), Math.abs(chunk.cz - pcz));
+        if (d <= this.unloadDistance) continue;
+        if (chunk.opaqueMesh) {
+          chunk.opaqueMesh.geometry.dispose();
+          this.group.remove(chunk.opaqueMesh);
+        }
+        if (chunk.waterMesh) {
+          chunk.waterMesh.geometry.dispose();
+          this.group.remove(chunk.waterMesh);
+        }
+        this.dirty.delete(chunk);
+        this.chunks.delete(k);
+        this.invalidateCache();
+      }
+
+      this.lastPlayerChunk = [pcx, pcz];
+    }
+
+    /** Chunk coordinates inside the render circle, nearest first. */
+    wantedChunks(pcx, pcz) {
+      const out = [];
+      const r2 = this.renderDistance * this.renderDistance + 1;
+      for (let dz = -this.renderDistance; dz <= this.renderDistance; dz++) {
+        for (let dx = -this.renderDistance; dx <= this.renderDistance; dx++) {
+          if (dx * dx + dz * dz > r2) continue;
+          out.push([pcx + dx, pcz + dz, dx * dx + dz * dz]);
+        }
+      }
+      out.sort((a, b) => a[2] - b[2]);
+      return out;
+    }
+
+    /** Generate a full render circle synchronously (used while the title shows). */
+    prewarm(playerPos) {
+      const pcx = Math.floor(playerPos.x / SIZE);
+      const pcz = Math.floor(playerPos.z / SIZE);
+      for (const [cx, cz] of this.wantedChunks(pcx, pcz)) {
+        if (!this.chunks.has(this.key(cx, cz))) this.generateChunk(cx, cz);
+      }
+      for (const chunk of Array.from(this.dirty)) {
+        if (chunk) this.buildChunkMesh(chunk);
+      }
+      this.dirty.clear();
+      this.update(playerPos);
+    }
+
+    /** Voxel DDA raycast. Returns { x, y, z, normal, id } or null. */
+    raycast(origin, direction, maxDistance) {
+      const len = Math.hypot(direction.x, direction.y, direction.z) || 1;
+      const dx = direction.x / len;
+      const dy = direction.y / len;
+      const dz = direction.z / len;
+
+      let x = Math.floor(origin.x);
+      let y = Math.floor(origin.y);
+      let z = Math.floor(origin.z);
+
+      const stepX = Math.sign(dx);
+      const stepY = Math.sign(dy);
+      const stepZ = Math.sign(dz);
+
+      const tDeltaX = stepX === 0 ? Infinity : Math.abs(1 / dx);
+      const tDeltaY = stepY === 0 ? Infinity : Math.abs(1 / dy);
+      const tDeltaZ = stepZ === 0 ? Infinity : Math.abs(1 / dz);
+
+      let tMaxX = stepX === 0 ? Infinity : (stepX > 0 ? x + 1 - origin.x : origin.x - x) * tDeltaX;
+      let tMaxY = stepY === 0 ? Infinity : (stepY > 0 ? y + 1 - origin.y : origin.y - y) * tDeltaY;
+      let tMaxZ = stepZ === 0 ? Infinity : (stepZ > 0 ? z + 1 - origin.z : origin.z - z) * tDeltaZ;
+
+      let normal = [0, 0, 0];
+      let distance = 0;
+
+      for (let i = 0; i < 128 && distance <= maxDistance; i++) {
+        const id = this.getBlock(x, y, z);
+        // Skip the starting voxel: an eye buried in leaves should target the
+        // first block in front of it, not the one the camera sits inside.
+        if (i > 0 && TH.Blocks.isSolid(id)) {
+          return { x, y, z, normal, id, distance };
+        }
+        if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+          x += stepX;
+          distance = tMaxX;
+          tMaxX += tDeltaX;
+          normal = [-stepX, 0, 0];
+        } else if (tMaxY < tMaxZ) {
+          y += stepY;
+          distance = tMaxY;
+          tMaxY += tDeltaY;
+          normal = [0, -stepY, 0];
+        } else {
+          z += stepZ;
+          distance = tMaxZ;
+          tMaxZ += tDeltaZ;
+          normal = [0, 0, -stepZ];
+        }
+      }
+      return null;
+    }
+  }
+
+  TH.World = World;
+  TH.WORLD = { SIZE, HEIGHT, WATER_LEVEL };
+})(window);

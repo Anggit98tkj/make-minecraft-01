@@ -1,0 +1,242 @@
+/* Torchhold — procedural texture atlas.
+ * All block textures are painted into a 4x4 grid of 16px tiles on a canvas,
+ * so the game ships no image files and makes no network requests.
+ */
+(function (global) {
+  "use strict";
+
+  const TH = (global.Torchhold = global.Torchhold || {});
+  const TILE_SIZE = 16;
+  const GRID = 4;
+  const ATLAS_SIZE = TILE_SIZE * GRID;
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  /** Multiply a colour by a brightness factor and return a css rgb() string. */
+  function shade(hex, factor) {
+    const [r, g, b] = hexToRgb(hex);
+    const c = (v) => Math.max(0, Math.min(255, Math.round(v * factor)));
+    return "rgb(" + c(r) + "," + c(g) + "," + c(b) + ")";
+  }
+
+  function makeTilePainter(ctx, tx, ty, rng) {
+    const ox = tx * TILE_SIZE;
+    const oy = ty * TILE_SIZE;
+    return {
+      fill(hex) {
+        ctx.fillStyle = hex;
+        ctx.fillRect(ox, oy, TILE_SIZE, TILE_SIZE);
+      },
+      dot(x, y, hex) {
+        ctx.fillStyle = hex;
+        ctx.fillRect(ox + x, oy + y, 1, 1);
+      },
+      rect(x, y, w, h, hex) {
+        ctx.fillStyle = hex;
+        ctx.fillRect(ox + x, oy + y, w, h);
+      },
+      /** Sprinkle per-pixel grain over the whole tile. */
+      grain(hex, strength, darkChance) {
+        for (let y = 0; y < TILE_SIZE; y++) {
+          for (let x = 0; x < TILE_SIZE; x++) {
+            if (rng() > strength) continue;
+            const f = rng() < (darkChance === undefined ? 0.5 : darkChance) ? 0.88 : 1.12;
+            this.dot(x, y, shade(hex, f * (0.94 + rng() * 0.12)));
+          }
+        }
+      },
+    };
+  }
+
+  function paintGrassTop(p, rng) {
+    p.fill("#6aa84f");
+    p.grain("#6aa84f", 0.85, 0.45);
+    for (let i = 0; i < 14; i++) {
+      const x = Math.floor(rng() * TILE_SIZE);
+      const y = Math.floor(rng() * TILE_SIZE);
+      p.dot(x, y, rng() < 0.5 ? "#5c9443" : "#84bd5f");
+    }
+  }
+
+  function paintGrassSide(p, rng) {
+    p.fill("#8a5a37");
+    p.grain("#8a5a37", 0.8, 0.5);
+    for (let x = 0; x < TILE_SIZE; x++) {
+      const h = 3 + Math.floor(rng() * 3);
+      p.rect(x, 0, 1, h, x % 3 === 0 ? "#5c9443" : "#6aa84f");
+      p.dot(x, h, "#5c9443");
+    }
+    // a few dirt pebbles poking through
+    for (let i = 0; i < 6; i++) {
+      p.dot(Math.floor(rng() * TILE_SIZE), 5 + Math.floor(rng() * 10), "#6f4629");
+    }
+  }
+
+  function paintDirt(p, rng) {
+    p.fill("#8a5a37");
+    p.grain("#8a5a37", 0.9, 0.5);
+    for (let i = 0; i < 10; i++) {
+      p.dot(Math.floor(rng() * TILE_SIZE), Math.floor(rng() * TILE_SIZE), "#6f4629");
+    }
+  }
+
+  function paintStone(p, rng) {
+    p.fill("#8c8e91");
+    p.grain("#8c8e91", 0.9, 0.55);
+    for (let i = 0; i < 7; i++) {
+      const x = Math.floor(rng() * (TILE_SIZE - 3));
+      const y = Math.floor(rng() * TILE_SIZE);
+      p.rect(x, y, 2 + Math.floor(rng() * 3), 1, "#75777a");
+    }
+    for (let i = 0; i < 5; i++) {
+      p.dot(Math.floor(rng() * TILE_SIZE), Math.floor(rng() * TILE_SIZE), "#a3a5a8");
+    }
+  }
+
+  function paintSand(p, rng) {
+    p.fill("#e2d097");
+    p.grain("#e2d097", 0.75, 0.4);
+    for (let i = 0; i < 8; i++) {
+      p.dot(Math.floor(rng() * TILE_SIZE), Math.floor(rng() * TILE_SIZE), "#cdb87c");
+    }
+  }
+
+  function paintLogSide(p, rng) {
+    p.fill("#7d5a34");
+    for (let x = 0; x < TILE_SIZE; x++) {
+      const tone = rng() < 0.2 ? "#6a4a2a" : rng() < 0.16 ? "#946b3f" : "#7d5a34";
+      p.rect(x, 0, 1, TILE_SIZE, tone);
+    }
+    for (let i = 0; i < 12; i++) {
+      p.dot(Math.floor(rng() * TILE_SIZE), Math.floor(rng() * TILE_SIZE), "#5d3f24");
+    }
+  }
+
+  function paintLogTop(p, rng) {
+    p.fill("#b58a52");
+    const cx = 7.5;
+    const cy = 7.5;
+    for (let y = 0; y < TILE_SIZE; y++) {
+      for (let x = 0; x < TILE_SIZE; x++) {
+        const d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
+        if (d > 6.5) p.dot(x, y, "#7d5a34");
+        else if (Math.floor(d) % 2 === 0) p.dot(x, y, "#a5793f");
+      }
+    }
+    p.dot(8, 8, "#5d3f24");
+    p.dot(7, 8, "#5d3f24");
+  }
+
+  function paintLeaves(p, rng) {
+    p.fill("#3f7a34");
+    for (let y = 0; y < TILE_SIZE; y++) {
+      for (let x = 0; x < TILE_SIZE; x++) {
+        const r = rng();
+        if (r < 0.18) p.dot(x, y, "#2c5a24");
+        else if (r < 0.34) p.dot(x, y, "#4d8f3f");
+        else if (r < 0.4) p.dot(x, y, "#5fa04a");
+      }
+    }
+  }
+
+  function paintWater(p, rng) {
+    p.fill("#3f7fd0");
+    p.grain("#3f7fd0", 0.5, 0.55);
+    for (let i = 0; i < 6; i++) {
+      const y = Math.floor(rng() * TILE_SIZE);
+      const x = Math.floor(rng() * (TILE_SIZE - 5));
+      p.rect(x, y, 3 + Math.floor(rng() * 3), 1, "#6aa1e4");
+    }
+  }
+
+  function paintPlanks(p, rng) {
+    p.fill("#c19a62");
+    p.grain("#c19a62", 0.6, 0.5);
+    for (let y = 0; y < TILE_SIZE; y += 5) {
+      p.rect(0, y, TILE_SIZE, 1, "#9c7748");
+      const seam = Math.floor(rng() * TILE_SIZE);
+      p.rect(seam, y, 1, 5, "#a8814f");
+    }
+    for (let i = 0; i < 5; i++) {
+      p.rect(Math.floor(rng() * 12), Math.floor(rng() * TILE_SIZE), 3, 1, "#ab8550");
+    }
+  }
+
+  function paintCobble(p, rng) {
+    p.fill("#7c7f83");
+    p.grain("#7c7f83", 0.7, 0.5);
+    for (let i = 0; i < 9; i++) {
+      const x = Math.floor(rng() * (TILE_SIZE - 4));
+      const y = Math.floor(rng() * (TILE_SIZE - 3));
+      const w = 2 + Math.floor(rng() * 3);
+      const h = 2 + Math.floor(rng() * 2);
+      p.rect(x, y, w, h, rng() < 0.5 ? "#94979b" : "#67696d");
+    }
+  }
+
+  const PAINTERS = {
+    0: paintGrassTop,
+    1: paintGrassSide,
+    2: paintDirt,
+    3: paintStone,
+    4: paintSand,
+    5: paintLogSide,
+    6: paintLogTop,
+    7: paintLeaves,
+    8: paintWater,
+    9: paintPlanks,
+    10: paintCobble,
+  };
+
+  function build() {
+    const canvas = document.createElement("canvas");
+    canvas.width = ATLAS_SIZE;
+    canvas.height = ATLAS_SIZE;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    for (let index = 0; index < GRID * GRID; index++) {
+      const tx = index % GRID;
+      const ty = Math.floor(index / GRID);
+      const painter = PAINTERS[index];
+      if (!painter) {
+        ctx.fillStyle = "#ff00ff";
+        ctx.fillRect(tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        continue;
+      }
+      // One seeded stream per tile keeps textures stable across reloads.
+      const rng = TH.Noise.mulberry32(1337 + index * 7919);
+      painter(makeTilePainter(ctx, tx, ty, rng), rng);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.flipY = false;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.name = "torchhold-atlas";
+
+    return {
+      texture,
+      canvas,
+      tileSize: TILE_SIZE,
+      grid: GRID,
+      /** UV origin and span for an atlas tile, inset by half a texel. */
+      uv(index) {
+        const tx = index % GRID;
+        const ty = Math.floor(index / GRID);
+        const inset = 0.5 / ATLAS_SIZE;
+        const u0 = tx / GRID + inset;
+        const v0 = ty / GRID + inset;
+        const span = 1 / GRID - inset * 2;
+        return { u0, v0, span };
+      },
+    };
+  }
+
+  TH.Atlas = { build, TILE_SIZE, GRID };
+})(window);

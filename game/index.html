@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torchhold</title>
+<meta name="description" content="Torchhold — a small 3D voxel sandbox that runs entirely in the browser.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2311161d'/%3E%3Cpath d='M8 2l3 6-3 6-3-6z' fill='%23f0842b'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="app">
+  <canvas id="game-canvas" aria-label="Torchhold game view"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden" aria-hidden="true">
+    <div id="crosshair"></div>
+    <div id="hud-top">
+      <span id="debug-stats"></span>
+    </div>
+    <div id="hud-bottom">
+      <div id="hotbar" role="toolbar" aria-label="Block hotbar"></div>
+      <div id="hud-hint">LMB break &middot; RMB place &middot; 1&ndash;7 select &middot; Esc pause</div>
+    </div>
+  </div>
+
+  <!-- Pause overlay -->
+  <div id="pause-screen" class="overlay hidden">
+    <div class="panel">
+      <h2>Paused</h2>
+      <p>Click resume to recapture the mouse.</p>
+      <button id="resume-button" type="button">Resume</button>
+    </div>
+  </div>
+
+  <!-- Title screen -->
+  <div id="title-screen" class="overlay">
+    <div class="panel title-panel">
+      <h1 class="game-title">TORCHHOLD</h1>
+      <p class="tagline">A pocket-sized voxel world.</p>
+      <button id="play-button" type="button">Click to Play</button>
+      <ul class="controls">
+        <li><b>WASD</b> move</li>
+        <li><b>Mouse</b> look</li>
+        <li><b>Space</b> jump</li>
+        <li><b>Shift</b> sprint</li>
+        <li><b>Left click</b> break block</li>
+        <li><b>Right click</b> place block</li>
+      </ul>
+      <p class="footnote" id="title-seed">world seed &mdash;</p>
+    </div>
+  </div>
+
+  <noscript><p class="noscript">Torchhold needs JavaScript enabled.</p></noscript>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/blocks.js"></script>
+<script src="js/noise.js"></script>
+<script src="js/atlas.js"></script>
+<script src="js/chunk.js"></script>
+<script src="js/world.js"></script>
+<script src="js/player.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
