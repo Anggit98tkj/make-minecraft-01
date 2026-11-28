@@ -135,6 +135,91 @@ html, body {
 .score-label { opacity: 0.68; }
 .score-sep { opacity: 0.3; }
 
+/* ---------- Heartstone warning ---------- */
+
+#heart-warning {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 9px 14px 10px;
+  color: #ffe4ec;
+  background: rgba(44, 10, 22, 0.82);
+  border: 1px solid rgba(255, 122, 160, 0.55);
+  border-radius: 8px;
+  box-shadow: 0 0 26px rgba(224, 60, 110, 0.35), inset 0 0 18px rgba(224, 60, 110, 0.12);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  animation: heart-warning-pulse 1.4s ease-in-out infinite;
+}
+
+.heart-warning-icon {
+  font-size: 18px;
+  line-height: 1;
+  color: #ff8fb2;
+  animation: heart-warning-beat 1.4s ease-in-out infinite;
+}
+
+.heart-warning-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.heart-warning-copy b {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffb3c8;
+}
+
+.heart-warning-copy span { opacity: 0.85; }
+
+.heart-warning-track {
+  flex: 0 0 72px;
+  height: 6px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px rgba(255, 143, 178, 0.25);
+}
+
+#heart-warning-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #ff8fb2, #e0386e);
+  border-radius: 99px;
+  transition: width 0.2s linear;
+}
+
+#danger-vignette {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, transparent 46%, rgba(150, 12, 46, 0.62) 100%);
+  transition: opacity 0.4s ease;
+}
+
+@keyframes heart-warning-pulse {
+  0%, 100% { border-color: rgba(255, 122, 160, 0.55); }
+  50% { border-color: rgba(255, 170, 196, 0.95); }
+}
+
+@keyframes heart-warning-beat {
+  0%, 100% { transform: scale(1); }
+  18% { transform: scale(1.22); }
+  36% { transform: scale(1); }
+  54% { transform: scale(1.12); }
+}
+
 #hud-bottom {
   position: absolute;
   left: 50%;
@@ -215,8 +300,8 @@ html, body {
 
 .panel {
   min-width: 300px;
-  max-width: 420px;
-  padding: 30px 34px 26px;
+  max-width: 440px;
+  padding: 26px 32px 22px;
   text-align: center;
   background: rgba(20, 22, 27, 0.88);
   border: 2px solid var(--border);
@@ -243,19 +328,55 @@ html, body {
     0 4px 0 var(--ember-deep);
 }
 
-.tagline {
-  margin: 10px 0 22px;
+.panel .tagline {
+  margin: 8px 0 20px;
   font-size: 13px;
   letter-spacing: 0.08em;
   opacity: 0.75;
 }
 
-.brief {
-  margin: 0 auto 4px;
-  max-width: 340px;
-  font-size: 12px;
-  line-height: 1.6;
-  opacity: 0.7;
+.panel .eyebrow {
+  margin: 0 0 6px;
+  font-size: 10px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: #ffc98a;
+  opacity: 0.72;
+}
+
+.play-button {
+  min-width: 200px;
+  font-size: 15px;
+  padding: 12px 32px;
+}
+
+.panel .how-to {
+  margin: 20px auto 0;
+  max-width: 360px;
+  padding: 12px 14px;
+  font-size: 11.5px;
+  line-height: 1.65;
+  text-align: left;
+  color: var(--parchment);
+  background: rgba(8, 10, 14, 0.42);
+  border: 1px solid rgba(244, 233, 208, 0.14);
+  border-left: 3px solid var(--ember);
+  border-radius: 6px;
+}
+
+.how-to b { color: #ffc98a; font-weight: 600; }
+
+.kbd {
+  display: inline-block;
+  min-width: 17px;
+  padding: 1px 5px;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: center;
+  color: #1b1206;
+  background: #ffc98a;
+  border-bottom: 2px solid var(--ember-deep);
+  border-radius: 3px;
 }
 
 button {
@@ -281,11 +402,11 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
   list-style: none;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px 18px;
-  margin: 22px 0 14px;
-  padding: 14px 4px 0;
+  gap: 3px 18px;
+  margin: 16px 0 12px;
+  padding: 12px 4px 0;
   border-top: 1px solid rgba(244, 233, 208, 0.16);
-  font-size: 12px;
+  font-size: 11.5px;
   text-align: left;
   opacity: 0.85;
 }
@@ -330,7 +451,7 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
   opacity: 0.62;
 }
 
-.footnote {
+.panel .footnote {
   margin: 0;
   font-size: 10px;
   letter-spacing: 0.06em;

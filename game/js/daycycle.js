@@ -202,6 +202,13 @@
       this.moon.material.opacity = Math.max(0, Math.min(1, (-elevation + 0.08) / 0.2));
     }
 
+    /** Jump to a time of day (24h float). Used by the staged screenshot scenes. */
+    setHours(hours) {
+      this.t = ((((hours - 6) / 24) % 1) + 1) % 1;
+      this.apply();
+      return this.clockState();
+    }
+
     /** Hours since midnight, as a float. */
     get hours() {
       return (6 + this.t * 24) % 24;

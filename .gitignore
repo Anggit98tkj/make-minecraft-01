@@ -1,0 +1,2 @@
+# main.ts writes the hand-in bundle here when MAKEFUN_OUTPUT_DIR is set.
+/out/

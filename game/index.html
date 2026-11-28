@@ -28,11 +28,24 @@
       <span class="score-sep" aria-hidden="true">·</span>
       <span class="score-item"><b id="score-blocks">0</b><span class="score-label">blocks kept</span></span>
     </div>
+
     <div id="hud-bottom">
       <div id="hotbar" role="toolbar" aria-label="Block hotbar"></div>
       <div id="hud-hint">LMB break &middot; RMB place &middot; 1&ndash;9 select &middot; Esc pause</div>
     </div>
   </div>
+
+  <!-- Clear warning while the Heartstone is in danger of melting. Kept out of
+       the HUD so it stays above the WebGL canvas in every browser. -->
+  <div id="heart-warning" class="hidden" role="status" aria-live="assertive">
+    <span class="heart-warning-icon" aria-hidden="true">♥</span>
+    <span class="heart-warning-copy">
+      <b id="heart-warning-label">The Heartstone is melting</b>
+      <span id="heart-warning-time">Place a torch beside it</span>
+    </span>
+    <span class="heart-warning-track" aria-hidden="true"><span id="heart-warning-fill"></span></span>
+  </div>
+  <div id="danger-vignette" aria-hidden="true"></div>
 
   <!-- Game over -->
   <div id="gameover-screen" class="overlay hidden">
@@ -63,16 +76,18 @@
   </div>
 
   <!-- Title screen -->
-  <div id="title-screen" class="overlay">
+  <div id="title-screen" class="overlay title-screen">
     <div class="panel title-panel">
+      <p class="eyebrow">A small voxel vigil</p>
       <h1 class="game-title">TORCHHOLD</h1>
       <p class="tagline">Keep the Heartstone lit until dawn.</p>
-      <button id="play-button" type="button">Click to Play</button>
-      <p class="brief">
-        The Heartstone marks home. At night, anything you built outside a
-        torch's circle of light cracks and melts &mdash; and if the Heartstone
-        melts, the run is over.
+      <button id="play-button" class="play-button" type="button">Click to Play</button>
+
+      <p class="how-to">
+        Mine, build, and plant <span class="kbd">9</span> torches before dusk. At night the dark
+        melts anything outside a torch's glow &mdash; keep the <b>Heartstone</b> lit until dawn.
       </p>
+
       <ul class="controls">
         <li><b>WASD</b> move</li>
         <li><b>Mouse</b> look</li>
@@ -80,7 +95,8 @@
         <li><b>Shift</b> sprint</li>
         <li><b>Left click</b> break block</li>
         <li><b>Right click</b> place block</li>
-        <li><b>Torch</b> slot 9 lights the night</li>
+        <li><b>1&ndash;9</b> choose block</li>
+        <li><b>Esc</b> pause</li>
       </ul>
       <p class="footnote" id="title-seed">world seed &mdash;</p>
     </div>

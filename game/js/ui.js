@@ -32,6 +32,10 @@
       this.clockTimeEl = document.getElementById("clock-time");
       this.clockDayEl = document.getElementById("clock-day");
       this.seedEl = document.getElementById("title-seed");
+      this.heartWarningEl = document.getElementById("heart-warning");
+      this.heartWarningTimeEl = document.getElementById("heart-warning-time");
+      this.heartWarningFillEl = document.getElementById("heart-warning-fill");
+      this.dangerVignetteEl = document.getElementById("danger-vignette");
       this.playButton = document.getElementById("play-button");
       this.resumeButton = document.getElementById("resume-button");
 
@@ -120,6 +124,33 @@
     setScore(nights, blocks) {
       if (this.scoreNightsEl) this.scoreNightsEl.textContent = String(nights);
       if (this.scoreBlocksEl) this.scoreBlocksEl.textContent = String(blocks);
+    }
+
+    /**
+     * Show the melting warning once the Heartstone is halfway gone.
+     * `info` is { fraction, secondsLeft } (fraction 0..1) or null to clear it.
+     * The warning is the loudest thing on screen, but it never blocks play.
+     */
+    setHeartWarning(info) {
+      if (!this.heartWarningEl) return;
+      const fraction = info ? Math.max(0, Math.min(1, info.fraction)) : 0;
+      const show = fraction >= 0.5;
+      this.heartWarningEl.classList.toggle("hidden", !show);
+      if (this.dangerVignetteEl) {
+        this.dangerVignetteEl.style.opacity = show ? String(0.25 + fraction * 0.6) : "0";
+      }
+      if (!show) {
+        if (this.heartWarningFillEl) this.heartWarningFillEl.style.width = "0%";
+        return;
+      }
+      if (this.heartWarningFillEl) this.heartWarningFillEl.style.width = Math.round(fraction * 100) + "%";
+      if (this.heartWarningTimeEl) {
+        const seconds = info.secondsLeft !== undefined ? Math.ceil(info.secondsLeft) : null;
+        this.heartWarningTimeEl.textContent =
+          seconds === null || seconds <= 0
+            ? "Place a torch beside it now"
+            : "Melts in " + seconds + "s — place a torch beside it";
+      }
     }
 
     /** World clock: time of day plus the day counter. */

@@ -11,7 +11,7 @@
   const HEIGHT = TH.Chunks.HEIGHT;
   const WATER_LEVEL = 14;
   const ROCK_LINE = 33; // grass gives way to bare stone at this height
-  const LIGHT_RADIUS = 7; // a torch keeps this many blocks safe
+  const LIGHT_RADIUS = 8; // a torch keeps this many blocks safe
   const LIGHT_RADIUS_SQ = LIGHT_RADIUS * LIGHT_RADIUS;
 
   const now = () => (global.performance ? performance.now() : Date.now());

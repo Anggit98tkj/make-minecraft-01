@@ -12,10 +12,16 @@
 
   const TH = (global.Torchhold = global.Torchhold || {});
 
-  const LIGHT_RADIUS = 7; // must match World.LIGHT_RADIUS
+  // The light pool is a little wider than a thrown torch's reach, so one torch
+  // comfortably shelters the Heartstone and a small hut while leaving the
+  // edge of the yard visibly exposed.
+  const LIGHT_RADIUS = 8; // must match World.LIGHT_RADIUS
   const DISC_SIZE = LIGHT_RADIUS * 2 + 1;
-  const BLOCK_MELT_SECONDS = 18;
-  const HEARTSTONE_MELT_SECONDS = 34;
+  // One night runs about 95 seconds: a plank wall takes a third of that to
+  // melt, the Heartstone needs almost half, so there is time to react to the
+  // warning but not to ignore it.
+  const BLOCK_MELT_SECONDS = 20;
+  const HEARTSTONE_MELT_SECONDS = 40;
   const CRACK_STAGES = 3;
 
   function clamp01(v) {
@@ -159,7 +165,9 @@
       }
       if (!this.heartHalo) {
         this.heartHalo = new THREE.Sprite(this.heartMaterial);
-        this.heartHalo.scale.set(3.4, 3.4, 1);
+        // Wider than a torch halo: the Heartstone should be findable in the
+        // dark even when its own voxel is tinted almost black.
+        this.heartHalo.scale.set(4.8, 4.8, 1);
         this.group.add(this.heartHalo);
       }
       this.heartHalo.position.set(heart.x + 0.5, heart.y + 0.55, heart.z + 0.5);
@@ -177,7 +185,7 @@
 
       this.discMaterial.opacity = (0.16 + 0.84 * darkness) * pulse;
       this.haloMaterial.opacity = (0.18 + 0.72 * darkness) * pulse;
-      this.heartMaterial.opacity = 0.34 + 0.3 * darkness + Math.sin(this.time * 2.2) * 0.07;
+      this.heartMaterial.opacity = 0.46 + 0.34 * darkness + Math.sin(this.time * 2.2) * 0.08;
 
       // Hover the halo a touch so the flame feels alive (absolute, never drifting).
       for (const item of this.items) {
