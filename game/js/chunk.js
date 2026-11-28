@@ -171,6 +171,38 @@
     geo.vertexCount += 4;
   }
 
+  /** Two crossed, alpha-tested quads standing in the middle of a voxel. */
+  function pushTorch(geo, bx, by, bz, atlas) {
+    const { u0, v0, span } = atlas.uv(TH.Blocks.TILE.TORCH);
+    const x = bx + 0.5;
+    const z = bz + 0.5;
+    const w = 0.16;
+    const bottom = by + 0.02;
+    const top = by + 0.98;
+    const warm = [1, 0.97, 0.9];
+
+    const quad = (ax, az, nx, nz) => {
+      const base = geo.vertexCount;
+      const corners = [
+        [x - ax, bottom, z - az, u0, v0 + span],
+        [x + ax, bottom, z + az, u0 + span, v0 + span],
+        [x + ax, top, z + az, u0 + span, v0],
+        [x - ax, top, z - az, u0, v0],
+      ];
+      for (const [px, py, pz, pu, pv] of corners) {
+        geo.pos.push(px, py, pz);
+        geo.normal.push(nx, 0, nz);
+        geo.uv.push(pu, pv);
+        geo.color.push(warm[0], warm[1], warm[2]);
+      }
+      geo.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      geo.vertexCount += 4;
+    };
+
+    quad(w, 0, 0, 1);
+    quad(0, w, 1, 0);
+  }
+
   function finalize(geo) {
     if (geo.vertexCount === 0) return null;
     const g = new THREE.BufferGeometry();
@@ -190,6 +222,7 @@
   function buildGeometry(chunk, world, atlas) {
     const opaque = { pos: [], normal: [], uv: [], color: [], index: [], vertexCount: 0 };
     const water = { pos: [], normal: [], uv: [], color: [], index: [], vertexCount: 0 };
+    const torches = { pos: [], normal: [], uv: [], color: [], index: [], vertexCount: 0 };
     const ox = chunk.originX();
     const oz = chunk.originZ();
 
@@ -201,6 +234,11 @@
 
           const bx = ox + x;
           const bz = oz + z;
+          // Torches are thin sprites, never cube faces.
+          if (TH.Blocks.isTorch(id)) {
+            pushTorch(torches, bx, y, bz, atlas);
+            continue;
+          }
           const isWater = id === 7;
           const above = world.getBlock(bx, y + 1, bz);
           const waterSurface = isWater && above !== 7;
@@ -237,6 +275,7 @@
     return {
       opaque: finalize(opaque),
       water: finalize(water),
+      torches: finalize(torches),
     };
   }
 

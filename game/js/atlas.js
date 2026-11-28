@@ -7,7 +7,7 @@
 
   const TH = (global.Torchhold = global.Torchhold || {});
   const TILE_SIZE = 16;
-  const GRID = 4;
+  const GRID = 5; // 5 x 5 tiles: blocks, ores, torch and heartstone
   const ATLAS_SIZE = TILE_SIZE * GRID;
 
   function hexToRgb(hex) {
@@ -26,6 +26,9 @@
     const ox = tx * TILE_SIZE;
     const oy = ty * TILE_SIZE;
     return {
+      clear() {
+        ctx.clearRect(ox, oy, TILE_SIZE, TILE_SIZE);
+      },
       fill(hex) {
         ctx.fillStyle = hex;
         ctx.fillRect(ox, oy, TILE_SIZE, TILE_SIZE);
@@ -194,6 +197,78 @@
     };
   }
 
+  /** Torch sprite: a short wooden handle under a small flame, cut out of
+   *  the tile so the crossed quads read as a torch and not a cube. */
+  function paintTorch(p, rng) {
+    p.clear();
+    // Handle: four pixels wide so the thin sprite still reads at a distance.
+    for (let y = 5; y < TILE_SIZE; y++) {
+      p.dot(6, y, "#5d3f24");
+      p.dot(7, y, "#7d5a34");
+      p.dot(8, y, "#8d6437");
+      p.dot(9, y, "#6a4a2a");
+    }
+    p.rect(5, 8, 6, 1, "#4a321b");
+    p.dot(5, 9, "#4a321b");
+    p.dot(10, 9, "#4a321b");
+    // Flame: pale core, orange body, a couple of drifting sparks.
+    p.rect(6, 2, 4, 4, "#f7962a");
+    p.rect(7, 1, 2, 1, "#ffd977");
+    p.dot(7, 0, "#fff0b8");
+    p.dot(8, 0, "#ffcf6a");
+    p.dot(5, 3, "#e8761f");
+    p.dot(10, 3, "#e8761f");
+    p.dot(6, 6, "#c65a15");
+    p.dot(9, 6, "#e0701c");
+    p.dot(7, 3, "#ffe9a8");
+    p.dot(8, 3, "#ffd977");
+    if (rng() < 0.5) p.dot(10, 1, "#ffd977");
+  }
+
+  /** Heartstone: dark basalt shot through with glowing rose crystal. */
+  function paintHeartstoneSide(p, rng) {
+    p.fill("#2c2333");
+    p.grain("#2c2333", 0.85, 0.6);
+    for (let x = 1; x < TILE_SIZE; x += 3) {
+      for (let y = 0; y < TILE_SIZE; y++) {
+        if (rng() < 0.32) continue;
+        p.dot(x + (y % 3 === 0 ? 1 : 0), y, y > 5 && y < 13 ? "#e0577f" : "#8d3352");
+      }
+    }
+    // A diamond of crystal in the middle of the face.
+    const cx = 7;
+    const cy = 7;
+    for (let y = -3; y <= 3; y++) {
+      const w = 3 - Math.abs(y);
+      for (let x = -w; x <= w; x++) {
+        const edge = Math.abs(x) === w || Math.abs(y) === 3;
+        p.dot(cx + x, cy + y, edge ? "#ff9ab8" : "#ffd0de");
+      }
+    }
+    p.dot(cx, cy, "#fff2f6");
+  }
+
+  function paintHeartstoneTop(p, rng) {
+    p.fill("#2c2333");
+    p.grain("#2c2333", 0.85, 0.6);
+    const cx = 7.5;
+    const cy = 7.5;
+    for (let y = 0; y < TILE_SIZE; y++) {
+      for (let x = 0; x < TILE_SIZE; x++) {
+        const d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
+        if (d > 6.4) {
+          if (rng() < 0.5) p.dot(x, y, "#7d2c48");
+        } else if (Math.floor(d) % 2 === 0) {
+          p.dot(x, y, d > 4 ? "#c44569" : "#f0749a");
+        } else if (d < 2.5) {
+          p.dot(x, y, "#ffe1ea");
+        }
+      }
+    }
+    p.dot(7, 7, "#ffffff");
+    p.dot(8, 8, "#ffd0de");
+  }
+
   const PAINTERS = {
     0: paintGrassTop,
     1: paintGrassSide,
@@ -209,6 +284,9 @@
     11: orePainter("#55555c", "#2f2f35", "#1b1b20"),
     12: orePainter("#e6b184", "#c07c4a", "#8a5227"),
     13: orePainter("#ffe98a", "#e0b12c", "#a97c12"),
+    14: paintTorch,
+    15: paintHeartstoneSide,
+    16: paintHeartstoneTop,
   };
 
   function build() {

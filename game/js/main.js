@@ -14,11 +14,13 @@
   const SEED_KEY = "torchhold.seed";
 
   const state = {
-    mode: "title", // title | playing | paused
+    mode: "title", // title | playing | paused | dead
     fps: 0,
     frames: 0,
     statTimer: 0,
   };
+
+  const score = { nights: 0, blocks: 0 };
 
   function readSeed() {
     let raw = null;
@@ -97,6 +99,9 @@
     // finished-looking world behind it instead of empty sky.
     world.prewarm(spawn);
 
+    // The run's one and only Heartstone, dropped on the surface near spawn.
+    world.spawnHeartstone(spawn);
+
     const player = new TH.Player(camera, world, spawn);
     player.yaw = 0.6;
     // Spawning inside a trunk or canopy is rare but possible; lift out of it.
@@ -111,6 +116,57 @@
       materials: [world.materials.opaque, world.materials.water],
     });
     ui.setClock(cycle.clockState());
+
+    const audio = new TH.AudioFX();
+    const torches = new TH.TorchLights(scene, world);
+
+    /* ---------------- score and the night's decay ---------------- */
+
+    function countKeptBlocks() {
+      let kept = 0;
+      for (const entry of world.placed.values()) {
+        if (!TH.Blocks.isHeartstone(entry.id)) kept++;
+      }
+      return kept;
+    }
+
+    function updateScore() {
+      score.blocks = countKeptBlocks();
+      ui.setScore(score.nights, score.blocks);
+    }
+
+    function endGame() {
+      if (state.mode === "dead") return;
+      state.mode = "dead";
+      player.enabled = false;
+      player.keys.clear();
+      highlight.visible = false;
+      updateScore();
+      ui.showGameOver(score);
+      if (document.exitPointerLock) {
+        try {
+          document.exitPointerLock();
+        } catch (err) {
+          /* already unlocked */
+        }
+      }
+    }
+
+    const decay = new TH.Decay(world, scene, {
+      onCrack(entry) {
+        audio.play("crack");
+        if (TH.Blocks.isHeartstone(entry.id)) audio.play("heart");
+      },
+      onMelt(entry) {
+        audio.play("melt");
+        updateScore();
+      },
+      onHeartstoneMelted() {
+        endGame();
+      },
+    });
+
+    updateScore();
 
     // Wireframe box around the block under the crosshair.
     const boxGeometry = new THREE.BoxGeometry(1.002, 1.002, 1.002);
@@ -146,7 +202,7 @@
     }
 
     function enterPaused() {
-      if (state.mode === "title") return;
+      if (state.mode === "title" || state.mode === "dead") return;
       state.mode = "paused";
       player.enabled = false;
       player.keys.clear();
@@ -168,11 +224,18 @@
     });
 
     ui.playButton.addEventListener("click", () => {
+      audio.unlock();
       requestLock();
     });
     ui.resumeButton.addEventListener("click", () => {
+      audio.unlock();
       requestLock();
     });
+    if (ui.restartButton) {
+      ui.restartButton.addEventListener("click", () => {
+        global.location.reload();
+      });
+    }
     canvas.addEventListener("click", () => {
       if (state.mode === "paused") requestLock();
     });
@@ -224,7 +287,10 @@
 
       if (button === 0) {
         if (hit.y <= 1) return; // the bottom stone layer stays put
+        // Home can only be lost to the night, never to a stray pick swing.
+        if (TH.Blocks.isHeartstone(hit.id)) return;
         world.setBlock(hit.x, hit.y, hit.z, TH.Blocks.AIR);
+        updateScore();
       } else {
         const x = hit.x + hit.normal[0];
         const y = hit.y + hit.normal[1];
@@ -233,7 +299,10 @@
         const existing = world.getBlock(x, y, z);
         if (existing !== TH.Blocks.AIR && existing !== TH.Blocks.DEFS[7].id) return;
         if (player.overlapsBlock(x, y, z)) return;
-        world.setBlock(x, y, z, ui.selectedBlock);
+        const id = ui.selectedBlock;
+        if (!world.placeBlock(x, y, z, id)) return;
+        if (id === TH.Blocks.TORCH) audio.play("torch");
+        updateScore();
       }
     }
 
@@ -262,6 +331,7 @@
       const lines = [
         "fps " + Math.round(state.fps) + "  ·  chunks " + world.chunks.size,
         "xyz " + p.x.toFixed(1) + " " + p.y.toFixed(1) + " " + p.z.toFixed(1),
+        "torches " + world.torches.length + "  ·  placed " + countKeptBlocks(),
       ];
       if (hit) {
         lines.push("block " + TH.Blocks.nameOf(hit.id) + " @ " + hit.x + " " + hit.y + " " + hit.z);
@@ -294,14 +364,25 @@
       const dt = Math.min(elapsed, MAX_DT);
       lastTime = now;
 
+      const wasNight = cycle.isNight;
       if (state.mode !== "paused") cycle.update(dt);
 
       if (state.mode === "playing") {
+        // Score milestones ride on the clock: a night starts, a night ends.
+        if (!wasNight && cycle.isNight) audio.play("night");
+        if (wasNight && !cycle.isNight) {
+          score.nights++;
+          updateScore();
+        }
+
         player.update(dt);
         world.update(player.position);
+        decay.update(dt, cycle.isNight);
         hit = world.raycast(player.eyePosition(), player.lookDirection(), TH.PLAYER.reach);
         updateHighlight(hit);
       }
+
+      torches.update(dt, cycle.light);
 
       state.frames++;
       // Use real elapsed time so the counter reports true frame rate even
@@ -332,8 +413,14 @@
       cycle,
       ui,
       atlas,
+      audio,
+      torches,
+      decay,
+      score,
       interact,
       requestLock,
+      endGame,
+      updateScore,
       getHit: () => hit,
     };
   }

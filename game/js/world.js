@@ -11,6 +11,8 @@
   const HEIGHT = TH.Chunks.HEIGHT;
   const WATER_LEVEL = 14;
   const ROCK_LINE = 33; // grass gives way to bare stone at this height
+  const LIGHT_RADIUS = 7; // a torch keeps this many blocks safe
+  const LIGHT_RADIUS_SQ = LIGHT_RADIUS * LIGHT_RADIUS;
 
   const now = () => (global.performance ? performance.now() : Date.now());
 
@@ -33,6 +35,17 @@
       this.frameBudgetMs = 6;
       this.dirty = new Set();
       this.lastPlayerChunk = null;
+
+      // Player-built structures. `placed` is the live set of blocks the night
+      // can attack; `edits` keeps every change per chunk so unloading and
+      // reloading a chunk does not erase what was built.
+      this.placed = new Map();
+      this.edits = new Map();
+      this.torches = [];
+      this.torchKeys = new Set();
+      this.torchVersion = 0;
+      this.heartstone = null;
+      this.placedVersion = 0;
       // One-entry cache: meshing hammers getBlock with neighbour lookups.
       this._cacheKey = "";
       this._cacheChunk = null;
@@ -49,6 +62,17 @@
           transparent: true,
           opacity: 0.76,
           depthWrite: false,
+          side: THREE.DoubleSide,
+          fog: true,
+        }),
+        // Torches use the atlas too, but their tile has cut-out pixels. The
+        // material is never tinted by the day cycle, so a torch stays bright
+        // at midnight.
+        torch: new THREE.MeshBasicMaterial({
+          map: atlas.texture,
+          vertexColors: true,
+          transparent: true,
+          alphaTest: 0.35,
           side: THREE.DoubleSide,
           fog: true,
         }),
@@ -100,7 +124,6 @@
 
     generateChunk(cx, cz) {
       const chunk = new TH.Chunk(cx, cz);
-      const Blocks = TH.Blocks;
       const ox = cx * SIZE;
       const oz = cz * SIZE;
       const N = TH.Noise;
@@ -170,6 +193,13 @@
         }
       }
 
+      // Replay anything the player built or broke in this chunk before it
+      // is meshed, so structures survive streaming out and back in.
+      const saved = this.edits.get(this.key(cx, cz));
+      if (saved) {
+        for (const e of saved) chunk.set(e.x, e.y, e.z, e.id);
+      }
+
       this.chunks.set(this.key(cx, cz), chunk);
       this.invalidateCache();
       this.buildChunkMesh(chunk);
@@ -190,6 +220,11 @@
         this.group.remove(chunk.waterMesh);
         chunk.waterMesh = null;
       }
+      if (chunk.torchMesh) {
+        chunk.torchMesh.geometry.dispose();
+        this.group.remove(chunk.torchMesh);
+        chunk.torchMesh = null;
+      }
 
       if (geoms.opaque) {
         const mesh = new THREE.Mesh(geoms.opaque, this.materials.opaque);
@@ -202,6 +237,12 @@
         const mesh = new THREE.Mesh(geoms.water, this.materials.water);
         mesh.name = "water:" + chunk.cx + "," + chunk.cz;
         chunk.waterMesh = mesh;
+        this.group.add(mesh);
+      }
+      if (geoms.torches) {
+        const mesh = new THREE.Mesh(geoms.torches, this.materials.torch);
+        mesh.name = "torches:" + chunk.cx + "," + chunk.cz;
+        chunk.torchMesh = mesh;
         this.group.add(mesh);
       }
       chunk.dirty = false;
@@ -218,6 +259,11 @@
 
     getChunk(cx, cz) {
       return this.chunks.get(this.key(cx, cz)) || null;
+    }
+
+    /** True when the chunk holding this world column is currently loaded. */
+    hasChunkAt(wx, wz) {
+      return !!this.getChunk(Math.floor(wx / SIZE), Math.floor(wz / SIZE));
     }
 
     /** Drop the getBlock lookup cache (chunks added or removed). */
@@ -254,6 +300,17 @@
       if (chunk.get(lx, wy, lz) === id) return false;
       chunk.set(lx, wy, lz, id);
 
+      // Remember the edit so the chunk regenerates with it later.
+      const k = this.key(cx, cz);
+      let list = this.edits.get(k);
+      if (!list) {
+        list = [];
+        this.edits.set(k, list);
+      }
+      list.push({ x: lx, y: wy, z: lz, id });
+
+      if (id === TH.Blocks.AIR) this.unregisterPlacement(wx, wy, wz);
+
       // The touched chunk plus any neighbour sharing the modified border.
       const touched = [chunk];
       if (lx === 0) touched.push(this.getChunk(cx - 1, cz));
@@ -265,6 +322,90 @@
         if (c) this.buildChunkMesh(c);
       }
       return true;
+    }
+
+    /* ---------------- player placement and torch light ---------------- */
+
+    placementKey(x, y, z) {
+      return x + "," + y + "," + z;
+    }
+
+    /** Place a block and remember it as the player's own. */
+    placeBlock(wx, wy, wz, id) {
+      if (!this.setBlock(wx, wy, wz, id)) return false;
+      this.registerPlacement(wx, wy, wz, id);
+      return true;
+    }
+
+    registerPlacement(wx, wy, wz, id) {
+      if (id === TH.Blocks.AIR) return;
+      const entry = { x: wx, y: wy, z: wz, id, decay: 0, stage: 0 };
+      this.placed.set(this.placementKey(wx, wy, wz), entry);
+      if (TH.Blocks.isTorch(id)) {
+        const k = this.placementKey(wx, wy, wz);
+        if (!this.torchKeys.has(k)) {
+          this.torchKeys.add(k);
+          this.torches.push(entry);
+          this.torchVersion++;
+        }
+      }
+      if (TH.Blocks.isHeartstone(id)) {
+        this.heartstone = entry;
+      }
+      this.placedVersion++;
+    }
+
+    unregisterPlacement(wx, wy, wz) {
+      const k = this.placementKey(wx, wy, wz);
+      const entry = this.placed.get(k);
+      if (!entry) return;
+      this.placed.delete(k);
+      if (this.torchKeys.has(k)) {
+        this.torchKeys.delete(k);
+        this.torches = this.torches.filter((t) => t !== entry);
+        this.torchVersion++;
+      }
+      if (this.heartstone === entry) this.heartstone = null;
+      this.placedVersion++;
+    }
+
+    /** True when a block at these integer coordinates sits in some torch light. */
+    isLit(wx, wy, wz) {
+      for (let i = 0; i < this.torches.length; i++) {
+        const t = this.torches[i];
+        const dx = t.x - wx;
+        const dy = t.y - wy;
+        const dz = t.z - wz;
+        if (dx * dx + dy * dy + dz * dz <= LIGHT_RADIUS_SQ) return true;
+      }
+      return false;
+    }
+
+    /** Drop a single Heartstone on the surface near spawn. */
+    spawnHeartstone(spawn) {
+      if (this.heartstone) return this.heartstone;
+      const px = Math.floor(spawn.x);
+      const pz = Math.floor(spawn.z);
+      // A ring search outward so a spawn on a tiny island or in a wood still
+      // finds a patch of bare, dry ground for home.
+      for (let r = 3; r <= 14; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            const wx = px + dx;
+            const wz = pz + dz;
+            const h = this.heightAt(wx, wz);
+            if (h <= WATER_LEVEL + 1) continue;
+            const ground = this.getBlock(wx, h, wz);
+            // grass, dirt, stone or sand only: never on top of a tree.
+            if (ground !== 1 && ground !== 2 && ground !== 3 && ground !== 4) continue;
+            if (this.getBlock(wx, h + 1, wz) !== TH.Blocks.AIR) continue;
+            if (this.getBlock(wx, h + 2, wz) !== TH.Blocks.AIR) continue;
+            if (this.placeBlock(wx, h + 1, wz, TH.Blocks.HEARTSTONE)) return this.heartstone;
+          }
+        }
+      }
+      return null;
     }
 
     isSolidAt(wx, wy, wz) {
@@ -338,6 +479,10 @@
           chunk.waterMesh.geometry.dispose();
           this.group.remove(chunk.waterMesh);
         }
+        if (chunk.torchMesh) {
+          chunk.torchMesh.geometry.dispose();
+          this.group.remove(chunk.torchMesh);
+        }
         this.dirty.delete(chunk);
         this.chunks.delete(k);
         this.invalidateCache();
@@ -404,7 +549,7 @@
         const id = this.getBlock(x, y, z);
         // Skip the starting voxel: an eye buried in leaves should target the
         // first block in front of it, not the one the camera sits inside.
-        if (i > 0 && TH.Blocks.isSolid(id)) {
+        if (i > 0 && TH.Blocks.isTargetable(id)) {
           return { x, y, z, normal, id, distance };
         }
         if (tMaxX < tMaxY && tMaxX < tMaxZ) {

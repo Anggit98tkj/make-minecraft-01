@@ -18,6 +18,12 @@
 
       this.titleScreen = document.getElementById("title-screen");
       this.pauseScreen = document.getElementById("pause-screen");
+      this.gameoverScreen = document.getElementById("gameover-screen");
+      this.scoreNightsEl = document.getElementById("score-nights");
+      this.scoreBlocksEl = document.getElementById("score-blocks");
+      this.finalNightsEl = document.getElementById("final-nights");
+      this.finalBlocksEl = document.getElementById("final-blocks");
+      this.restartButton = document.getElementById("restart-button");
       this.hud = document.getElementById("hud");
       this.hotbar = document.getElementById("hotbar");
       this.statsEl = document.getElementById("debug-stats");
@@ -110,6 +116,12 @@
       if (this.statsEl) this.statsEl.textContent = text;
     }
 
+    /** Headline score: nights survived and how much is still standing. */
+    setScore(nights, blocks) {
+      if (this.scoreNightsEl) this.scoreNightsEl.textContent = String(nights);
+      if (this.scoreBlocksEl) this.scoreBlocksEl.textContent = String(blocks);
+    }
+
     /** World clock: time of day plus the day counter. */
     setClock(state) {
       if (!state || !this.clockTimeEl) return;
@@ -122,6 +134,7 @@
     showTitle() {
       this.titleScreen.classList.remove("hidden");
       this.pauseScreen.classList.add("hidden");
+      this.gameoverScreen.classList.add("hidden");
       this.hud.classList.add("hidden");
       this.hud.setAttribute("aria-hidden", "true");
     }
@@ -136,8 +149,21 @@
     showPlaying() {
       this.titleScreen.classList.add("hidden");
       this.pauseScreen.classList.add("hidden");
+      this.gameoverScreen.classList.add("hidden");
       this.hud.classList.remove("hidden");
       this.hud.setAttribute("aria-hidden", "false");
+    }
+
+    /** Final screen after the Heartstone melts. */
+    showGameOver(score) {
+      const s = score || { nights: 0, blocks: 0 };
+      if (this.finalNightsEl) this.finalNightsEl.textContent = String(s.nights);
+      if (this.finalBlocksEl) this.finalBlocksEl.textContent = String(s.blocks);
+      this.pauseScreen.classList.add("hidden");
+      this.titleScreen.classList.add("hidden");
+      this.hud.classList.add("hidden");
+      this.hud.setAttribute("aria-hidden", "true");
+      this.gameoverScreen.classList.remove("hidden");
     }
   }
 

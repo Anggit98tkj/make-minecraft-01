@@ -111,6 +111,30 @@ html, body {
   background: rgba(8, 11, 22, 0.55);
 }
 
+#hud-score {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: #fff;
+  background: rgba(12, 14, 18, 0.42);
+  border: 1px solid rgba(244, 233, 208, 0.26);
+  border-radius: 6px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+}
+
+.score-item { display: inline-flex; align-items: baseline; gap: 5px; }
+.score-item b { font-size: 14px; color: #ffc98a; letter-spacing: 0; }
+.score-label { opacity: 0.68; }
+.score-sep { opacity: 0.3; }
+
 #hud-bottom {
   position: absolute;
   left: 50%;
@@ -226,6 +250,14 @@ html, body {
   opacity: 0.75;
 }
 
+.brief {
+  margin: 0 auto 4px;
+  max-width: 340px;
+  font-size: 12px;
+  line-height: 1.6;
+  opacity: 0.7;
+}
+
 button {
   font: inherit;
   font-size: 14px;
@@ -260,6 +292,44 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 .controls b { color: #ffc98a; font-weight: 600; }
 
+.gameover-panel h2 {
+  color: #ffb3c8;
+  text-shadow: 0 0 18px rgba(224, 87, 127, 0.5);
+}
+
+.gameover-panel .tagline { margin-bottom: 18px; }
+
+.summary {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 22px;
+}
+
+.summary-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 8px;
+  background: rgba(8, 10, 14, 0.5);
+  border: 1px solid rgba(244, 233, 208, 0.16);
+  border-radius: 8px;
+}
+
+.summary-item b {
+  font-size: 28px;
+  line-height: 1;
+  color: #ffc98a;
+}
+
+.summary-item span {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.62;
+}
+
 .footnote {
   margin: 0;
   font-size: 10px;
@@ -293,4 +363,6 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 @media (max-width: 480px) {
   .hotbar-slot { width: 38px; height: 38px; }
   #hud-hint { display: none; }
+  #hud-score { top: 46px; }
+  .score-label { display: none; }
 }

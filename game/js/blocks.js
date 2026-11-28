@@ -23,6 +23,9 @@
     COAL_ORE: 11,
     IRON_ORE: 12,
     GOLD_ORE: 13,
+    TORCH: 14,
+    HEARTSTONE_SIDE: 15,
+    HEARTSTONE_TOP: 16,
   };
 
   const AIR = 0;
@@ -105,9 +108,30 @@
       ore: true,
       tiles: { side: TILE.GOLD_ORE, top: TILE.GOLD_ORE, bottom: TILE.GOLD_ORE },
     },
+    // A torch is a thin crossed sprite rather than a cube, so it neither
+    // blocks the player nor hides the faces of its neighbours.
+    13: {
+      name: "torch",
+      swatch: "#f2a63c",
+      solid: false,
+      transparent: true,
+      torch: true,
+      tiles: { side: TILE.TORCH, top: TILE.TORCH, bottom: TILE.TORCH },
+    },
+    // The Heartstone is the one block that ends the run when it melts.
+    14: {
+      name: "heartstone",
+      swatch: "#e0577f",
+      solid: true,
+      heartstone: true,
+      tiles: { side: TILE.HEARTSTONE_SIDE, top: TILE.HEARTSTONE_TOP, bottom: TILE.HEARTSTONE_TOP },
+    },
   };
 
-  const PLACEABLE = [1, 2, 3, 4, 5, 6, 8, 9, 10];
+  const TORCH = 13;
+  const HEARTSTONE = 14;
+
+  const PLACEABLE = [1, 2, 3, 4, 5, 6, 8, 9, TORCH];
 
   const FACE_TILES = ["side", "side", "top", "bottom", "side", "side"];
 
@@ -151,9 +175,27 @@
     return b ? b.faceTiles[face] : -1;
   }
 
+  /** Things the crosshair can target: solid blocks plus the slim torch. */
+  function isTargetable(id) {
+    const b = BLOCKS[id];
+    return !!(b && (b.solid || b.torch));
+  }
+
+  function isTorch(id) {
+    const b = BLOCKS[id];
+    return !!(b && b.torch);
+  }
+
+  function isHeartstone(id) {
+    const b = BLOCKS[id];
+    return !!(b && b.heartstone);
+  }
+
   TH.Blocks = {
     AIR,
     TILE,
+    TORCH,
+    HEARTSTONE,
     DEFS: BLOCKS,
     PLACEABLE,
     get,
@@ -161,6 +203,9 @@
     isSolid,
     isTransparent,
     isOpaque,
+    isTargetable,
+    isTorch,
+    isHeartstone,
     tileFor,
   };
 })(window);

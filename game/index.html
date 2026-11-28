@@ -23,9 +23,33 @@
       <span id="clock-time">06:00</span>
       <span id="clock-day">Day 1</span>
     </div>
+    <div id="hud-score" aria-live="polite" aria-label="Score">
+      <span class="score-item"><b id="score-nights">0</b><span class="score-label">nights survived</span></span>
+      <span class="score-sep" aria-hidden="true">·</span>
+      <span class="score-item"><b id="score-blocks">0</b><span class="score-label">blocks kept</span></span>
+    </div>
     <div id="hud-bottom">
       <div id="hotbar" role="toolbar" aria-label="Block hotbar"></div>
       <div id="hud-hint">LMB break &middot; RMB place &middot; 1&ndash;9 select &middot; Esc pause</div>
+    </div>
+  </div>
+
+  <!-- Game over -->
+  <div id="gameover-screen" class="overlay hidden">
+    <div class="panel gameover-panel">
+      <h2>The Heartstone melted</h2>
+      <p class="tagline">Torchhold went dark.</p>
+      <div class="summary">
+        <div class="summary-item">
+          <b id="final-nights">0</b>
+          <span>nights survived</span>
+        </div>
+        <div class="summary-item">
+          <b id="final-blocks">0</b>
+          <span>blocks kept</span>
+        </div>
+      </div>
+      <button id="restart-button" type="button">Play again</button>
     </div>
   </div>
 
@@ -42,8 +66,13 @@
   <div id="title-screen" class="overlay">
     <div class="panel title-panel">
       <h1 class="game-title">TORCHHOLD</h1>
-      <p class="tagline">A pocket-sized voxel world.</p>
+      <p class="tagline">Keep the Heartstone lit until dawn.</p>
       <button id="play-button" type="button">Click to Play</button>
+      <p class="brief">
+        The Heartstone marks home. At night, anything you built outside a
+        torch's circle of light cracks and melts &mdash; and if the Heartstone
+        melts, the run is over.
+      </p>
       <ul class="controls">
         <li><b>WASD</b> move</li>
         <li><b>Mouse</b> look</li>
@@ -51,6 +80,7 @@
         <li><b>Shift</b> sprint</li>
         <li><b>Left click</b> break block</li>
         <li><b>Right click</b> place block</li>
+        <li><b>Torch</b> slot 9 lights the night</li>
       </ul>
       <p class="footnote" id="title-seed">world seed &mdash;</p>
     </div>
@@ -67,6 +97,8 @@
 <script src="js/world.js"></script>
 <script src="js/player.js"></script>
 <script src="js/daycycle.js"></script>
+<script src="js/torches.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>
