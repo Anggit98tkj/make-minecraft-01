@@ -21,6 +21,10 @@
       this.hud = document.getElementById("hud");
       this.hotbar = document.getElementById("hotbar");
       this.statsEl = document.getElementById("debug-stats");
+      this.clockEl = document.getElementById("hud-clock");
+      this.clockIconEl = document.getElementById("clock-icon");
+      this.clockTimeEl = document.getElementById("clock-time");
+      this.clockDayEl = document.getElementById("clock-day");
       this.seedEl = document.getElementById("title-seed");
       this.playButton = document.getElementById("play-button");
       this.resumeButton = document.getElementById("resume-button");
@@ -104,6 +108,15 @@
 
     setStats(text) {
       if (this.statsEl) this.statsEl.textContent = text;
+    }
+
+    /** World clock: time of day plus the day counter. */
+    setClock(state) {
+      if (!state || !this.clockTimeEl) return;
+      this.clockTimeEl.textContent = state.time;
+      this.clockDayEl.textContent = "Day " + state.day;
+      if (this.clockIconEl) this.clockIconEl.textContent = state.isNight ? "☾" : "☀";
+      if (this.clockEl) this.clockEl.classList.toggle("night", !!state.isNight);
     }
 
     showTitle() {

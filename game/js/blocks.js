@@ -20,6 +20,9 @@
     WATER: 8,
     PLANKS: 9,
     COBBLE: 10,
+    COAL_ORE: 11,
+    IRON_ORE: 12,
+    GOLD_ORE: 13,
   };
 
   const AIR = 0;
@@ -81,9 +84,30 @@
       solid: true,
       tiles: { side: TILE.COBBLE, top: TILE.COBBLE, bottom: TILE.COBBLE },
     },
+    10: {
+      name: "coal ore",
+      swatch: "#4a4a50",
+      solid: true,
+      ore: true,
+      tiles: { side: TILE.COAL_ORE, top: TILE.COAL_ORE, bottom: TILE.COAL_ORE },
+    },
+    11: {
+      name: "iron ore",
+      swatch: "#c98a5b",
+      solid: true,
+      ore: true,
+      tiles: { side: TILE.IRON_ORE, top: TILE.IRON_ORE, bottom: TILE.IRON_ORE },
+    },
+    12: {
+      name: "gold ore",
+      swatch: "#f2d24b",
+      solid: true,
+      ore: true,
+      tiles: { side: TILE.GOLD_ORE, top: TILE.GOLD_ORE, bottom: TILE.GOLD_ORE },
+    },
   };
 
-  const PLACEABLE = [1, 2, 3, 4, 5, 6, 8];
+  const PLACEABLE = [1, 2, 3, 4, 5, 6, 8, 9, 10];
 
   const FACE_TILES = ["side", "side", "top", "bottom", "side", "side"];
 

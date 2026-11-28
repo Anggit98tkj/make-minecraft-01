@@ -177,6 +177,23 @@
     }
   }
 
+  /** Ore tiles: stone with a handful of coloured mineral clusters. */
+  function orePainter(light, mid, dark) {
+    return function (p, rng) {
+      p.fill("#8c8e91");
+      p.grain("#8c8e91", 0.85, 0.55);
+      for (let i = 0; i < 6; i++) {
+        const x = 1 + Math.floor(rng() * (TILE_SIZE - 4));
+        const y = 1 + Math.floor(rng() * (TILE_SIZE - 4));
+        const w = 2 + Math.floor(rng() * 2);
+        const h = 2 + Math.floor(rng() * 2);
+        p.rect(x, y, w, h, mid);
+        p.rect(x, y, Math.max(1, w - 1), 1, light);
+        p.dot(x + w - 1, y + h - 1, dark);
+      }
+    };
+  }
+
   const PAINTERS = {
     0: paintGrassTop,
     1: paintGrassSide,
@@ -189,6 +206,9 @@
     8: paintWater,
     9: paintPlanks,
     10: paintCobble,
+    11: orePainter("#55555c", "#2f2f35", "#1b1b20"),
+    12: orePainter("#e6b184", "#c07c4a", "#8a5227"),
+    13: orePainter("#ffe98a", "#e0b12c", "#a97c12"),
   };
 
   function build() {

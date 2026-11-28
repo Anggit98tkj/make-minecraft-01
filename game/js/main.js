@@ -105,6 +105,13 @@
     }
     player.syncCamera();
 
+    // Day/night clock. It repaints the sky and tints the chunk materials with
+    // the current light level.
+    const cycle = new TH.DayCycle(scene, camera, {
+      materials: [world.materials.opaque, world.materials.water],
+    });
+    ui.setClock(cycle.clockState());
+
     // Wireframe box around the block under the crosshair.
     const boxGeometry = new THREE.BoxGeometry(1.002, 1.002, 1.002);
     const highlight = new THREE.LineSegments(
@@ -230,7 +237,16 @@
       }
     }
 
+    let highlightNight = null;
+
     function updateHighlight(hit) {
+      // Flip the outline between near-black and near-white with the light level
+      // so it stays readable at noon and at midnight.
+      const night = cycle.light < 0.45;
+      if (night !== highlightNight) {
+        highlightNight = night;
+        highlight.material.color.setHex(night ? 0xf2f6ff : 0x0e1116);
+      }
       if (!hit) {
         highlight.visible = false;
         return;
@@ -278,6 +294,8 @@
       const dt = Math.min(elapsed, MAX_DT);
       lastTime = now;
 
+      if (state.mode !== "paused") cycle.update(dt);
+
       if (state.mode === "playing") {
         player.update(dt);
         world.update(player.position);
@@ -293,7 +311,10 @@
         state.fps = state.frames / state.statTimer;
         state.frames = 0;
         state.statTimer = 0;
-        if (state.mode === "playing") updateStats(hit);
+        if (state.mode === "playing") {
+          updateStats(hit);
+          ui.setClock(cycle.clockState());
+        }
       }
 
       renderer.render(scene, camera);
@@ -308,6 +329,7 @@
       renderer,
       world,
       player,
+      cycle,
       ui,
       atlas,
       interact,

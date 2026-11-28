@@ -10,6 +10,7 @@
   const SIZE = TH.Chunks.SIZE;
   const HEIGHT = TH.Chunks.HEIGHT;
   const WATER_LEVEL = 14;
+  const ROCK_LINE = 33; // grass gives way to bare stone at this height
 
   const now = () => (global.performance ? performance.now() : Date.now());
 
@@ -63,19 +64,38 @@
       const N = TH.Noise;
       const rolling = N.fbm2(wx * 0.012, wz * 0.012, this.seed, 4, 2.0, 0.5);
       const detail = N.fbm2(wx * 0.055, wz * 0.055, this.seed + 977, 2, 2.0, 0.5);
-      const h = 5 + rolling * 24 + detail * 3.5;
+      // Ridged noise only lifts already-high ground, so plains stay gentle and
+      // the highlands grow the occasional mountain.
+      const ridge = 1 - Math.abs(N.fbm2(wx * 0.009, wz * 0.009, this.seed + 5501, 3, 2.0, 0.5) * 2 - 1);
+      const upland = N.clamp((rolling - 0.54) / 0.22, 0, 1);
+      const mountain = ridge * ridge * ridge * upland;
+      const h = 5 + rolling * 24 + detail * 3.5 + mountain * 22;
       return N.clamp(Math.floor(h), 3, HEIGHT - 12);
     }
 
     treeAt(wx, wz, groundHeight) {
-      if (groundHeight <= WATER_LEVEL + 1) return null;
+      // Woods grow on grass above the shore and below the bare rock line.
+      if (groundHeight <= WATER_LEVEL + 1 || groundHeight >= ROCK_LINE) return null;
       const N = TH.Noise;
       const roll = N.rand2(wx, wz, this.seed ^ 0x5bd1e995);
-      if (roll > 0.012) return null;
+      if (roll > 0.022) return null;
       // Keep a little spacing between trunks.
       if (N.rand2(wx + 1, wz, this.seed ^ 0x2545f491) < 0.5) return null;
-      const trunk = 4 + Math.floor(N.rand2(wx, wz, this.seed ^ 0x27d4eb2d) * 3);
+      const trunk = 3 + Math.floor(N.rand2(wx, wz, this.seed ^ 0x27d4eb2d) * 4);
       return { trunk, top: groundHeight + trunk };
+    }
+
+    /** Deterministic ore for a buried stone voxel (0 = plain stone). */
+    oreAt(wx, wy, wz) {
+      const N = TH.Noise;
+      // Veins are seeded per 2x2x2 cell so finds come out in small clusters.
+      const cx = wx >> 1;
+      const cy = wy >> 1;
+      const cz = wz >> 1;
+      if (wy <= 10 && N.hash3(cx, cy, cz, this.seed ^ 0x1b3f57) / 4294967296 < 0.03) return 12;
+      if (wy <= 22 && N.hash3(cx, cy, cz, this.seed ^ 0x51a7c3) / 4294967296 < 0.05) return 11;
+      if (N.hash3(cx, cy, cz, this.seed ^ 0x7c21d9) / 4294967296 < 0.07) return 10;
+      return 0;
     }
 
     generateChunk(cx, cz) {
@@ -92,12 +112,19 @@
           const h = this.heightAt(wx, wz);
           const beach = h <= WATER_LEVEL + 1;
 
+          const rocky = h >= ROCK_LINE;
           for (let y = 0; y <= h; y++) {
             let id;
-            if (y === 0) id = Blocks.DEFS[3].id; // stone floor
-            else if (y === h) id = beach ? 4 : 1; // sand shore or grass cap
-            else if (y >= h - 2) id = beach ? 4 : 2; // sand / dirt layer
+            if (y === 0) id = 3; // stone floor
+            else if (y === h) id = beach ? 4 : rocky ? 3 : 1; // sand shore, rock or grass cap
+            else if (y >= h - 2) id = beach ? 4 : rocky ? 3 : 2; // sand / dirt / bare rock layer
             else id = 3; // stone
+
+            // Ores replace stone that stays buried.
+            if (id === 3 && y >= 2 && y <= h - 3) {
+              const ore = this.oreAt(wx, y, wz);
+              if (ore) id = ore;
+            }
             chunk.set(x, y, z, id);
           }
 
